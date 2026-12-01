@@ -1,0 +1,30 @@
+# Turns an APK pushed to the "upload" branch into a release.
+# The APK is over GitHub's 100 MB file limit, so it arrives in parts
+# (tightline.apk.part-*), with version.txt ("0.8") and notes.txt beside it.
+# The game's update check reads the latest release (tag v<version>).
+name: Publish build
+on:
+  push:
+    branches: [upload]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: upload
+      - name: Rejoin the APK and create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="$(tr -d '[:space:]' < version.txt)"
+          cat tightline.apk.part-* > "tightline-$VER.apk"
+          sha256sum -c apk.sha256 --ignore-missing || (echo "APK checksum mismatch" && exit 1)
+          gh release create "v$VER" "tightline-$VER.apk" --repo "$GITHUB_REPOSITORY" \
+            --target main --title "Tightline $VER" --notes-file notes.txt
+      - name: Remove the upload branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/upload"
